@@ -161,7 +161,10 @@ jobs:
       matrix:
         GRAFANA_IMAGE: ${{fromJson(needs.resolve-versions.outputs.matrix)}}
     name: e2e test ${{ matrix.GRAFANA_IMAGE.name }}@${{ matrix.GRAFANA_IMAGE.VERSION }}
-    runs-on: ubuntu-latest
+    # ubuntu-latest now resolves to Ubuntu 26.04, where the Playwright version in
+    # package-lock.json (1.59.1) cannot install Chromium. Drop this pin once
+    # Playwright is upgraded to a release that supports 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
@@ -190,7 +193,9 @@ jobs:
       - name: Start Grafana
         run: |
           docker compose pull
-          ANONYMOUS_AUTH_ENABLED=false DEVELOPMENT=false GRAFANA_VERSION=${{ matrix.GRAFANA_IMAGE.VERSION }} GRAFANA_IMAGE=${{ matrix.GRAFANA_IMAGE.NAME }} docker compose up -d
+          # docker-compose.yaml publishes Grafana on host port 3100 by default (local dev).
+          # The wait step and Playwright expect localhost:3000, so pin the port for CI.
+          GRAFANA_HOST_PORT=3000 ANONYMOUS_AUTH_ENABLED=false DEVELOPMENT=false GRAFANA_VERSION=${{ matrix.GRAFANA_IMAGE.VERSION }} GRAFANA_IMAGE=${{ matrix.GRAFANA_IMAGE.NAME }} docker compose up -d
 
       - name: Wait for grafana server
         uses: grafana/plugin-actions/wait-for-grafana@wait-for-grafana/v1.0.2
@@ -215,7 +220,7 @@ jobs:
       - name: Docker logs
         if: ${{ always() && steps.run-tests.outcome == 'failure' }}
         run: |
-          docker logs alphainfo-structuralintelligence-panel >& grafana-server.log
+          docker logs alphainfo-regimedetection-panel >& grafana-server.log
 
       - name: Stop grafana docker
         run: docker compose down
@@ -240,8 +245,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # required for playwright-gh-pages
-          persist-credentials: true
+          # deploy-report-pages runs its own checkout (v5) and persists its own
+          # credentials. Persisting them here as well (checkout v6) leaves two
+          # Authorization headers and GitHub rejects the gh-pages fetch with HTTP 400.
+          persist-credentials: false
       - name: Publish report
         uses: grafana/plugin-actions/playwright-gh-pages/deploy-report-pages@deploy-report-pages/v1.1.0
         with:
