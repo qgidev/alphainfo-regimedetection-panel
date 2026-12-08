@@ -242,8 +242,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # required for playwright-gh-pages
-          persist-credentials: true
+          # deploy-report-pages runs its own checkout (v5) and persists its own
+          # credentials. Persisting them here as well (checkout v6) leaves two
+          # Authorization headers and GitHub rejects the gh-pages fetch with HTTP 400.
+          persist-credentials: false
       - name: Publish report
         uses: grafana/plugin-actions/playwright-gh-pages/deploy-report-pages@deploy-report-pages/v1.1.0
         with:
